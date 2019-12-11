@@ -527,7 +527,16 @@ If it doesn't exist, create it."
       (mapc #'fit-window-to-buffer
             (get-buffer-window-list (imenu-list-get-buffer-create))))))
 
-(defun imenu-list-update (&optional force-update)
+(defvar imenu-list-post-processing-hook nil)
+(defun imenu-list--post-processing ()
+  (when (eq this-command 'imenu-list)
+    (unless imenu-list--displayed-buffer
+      (kill-buffer (get-buffer imenu-list-buffer-name)))
+    (setq imenu-list--last-location nil)
+    (run-hooks 'imenu-list-post-processing-hook))
+  (remove-hook 'post-command-hook #'imenu-list--post-processing))
+
+(defun imenu-list-update (&optional raise-imenu-errors force-update)
   "Update the imenu-list buffer.
 If the imenu-list buffer doesn't exist, create it.
 If FORCE-UPDATE is non-nil, the imenu-list buffer is updated even if the
@@ -541,11 +550,14 @@ imenu entries did not change since the last update."
                    (marker-buffer imenu-list--last-location)
                    (= location imenu-list--last-location))
         (setq imenu-list--last-location location)
-        (condition-case err
+        (add-hook 'post-command-hook #'imenu-list--post-processing)
+        (if raise-imenu-errors
             (imenu-list-collect-entries)
-          (imenu-unavailable (if imenu-list-persist-when-imenu-index-unavailable
-                                 (throw 'index-failure nil)
-                               (imenu-list-clear))))
+          (condition-case err
+              (imenu-list-collect-entries)
+            (error
+             (message "imenu-list: couldn't create index because of error: %S" err)
+             (throw 'index-failure err))))
         (when (or force-update
                   ;; check if Ilist buffer is alive, in case it was killed
                   ;; since last update
