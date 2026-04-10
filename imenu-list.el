@@ -536,7 +536,7 @@ If it doesn't exist, create it."
     (run-hooks 'imenu-list-post-processing-hook))
   (remove-hook 'post-command-hook #'imenu-list--post-processing))
 
-(defun imenu-list-update (&optional raise-imenu-errors force-update)
+(defun imenu-list-update (&optional force-update)
   "Update the imenu-list buffer.
 If the imenu-list buffer doesn't exist, create it.
 If FORCE-UPDATE is non-nil, the imenu-list buffer is updated even if the
@@ -551,13 +551,11 @@ imenu entries did not change since the last update."
                    (= location imenu-list--last-location))
         (setq imenu-list--last-location location)
         (add-hook 'post-command-hook #'imenu-list--post-processing)
-        (if raise-imenu-errors
+        (condition-case err
             (imenu-list-collect-entries)
-          (condition-case err
-              (imenu-list-collect-entries)
-            (error
-             (message "imenu-list: couldn't create index because of error: %S" err)
-             (throw 'index-failure err))))
+          (imenu-unavailable (if imenu-list-persist-when-imenu-index-unavailable
+                                 (throw 'index-failure nil)
+                               (imenu-list-clear))))
         (when (or force-update
                   ;; check if Ilist buffer is alive, in case it was killed
                   ;; since last update
